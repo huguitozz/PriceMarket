@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PriceMarket</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/style.css?v=zoom14" />
+    <script type="module" src="/session.js?v=web18"></script>
+  </head>
+  <body class="locked">
+    <div id="gate">
+      <div class="cover">
+        <strong
+          ><svg viewBox="0 0 34 32" width="36" fill="currentColor">
+            <path
+              d="M1 28 9 10h7L8 28zm11 0L23 3h7L19 28zm11 0 6-14 4 9-3 5z"
+            /></svg
+          >PriceMarket</strong
+        >
+        <div class="intro">
+          <small>TERMINAL PERSONAL</small>
+          <h2>Tus mercados.<br />Tu cartera.</h2>
+        </div>
+        <svg
+          class="landscape"
+          viewBox="0 0 700 355"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
+              <stop stop-color="#819aff" stop-opacity=".55" />
+              <stop offset="1" stop-color="#819aff" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M0 221 30 232 60 196 80 206 110 185 142 201 170 162 188 167 215 145 241 155 268 215 295 190 320 198 350 145 375 164 404 108 433 93 459 114 490 82 524 110 544 151 559 132 580 145 608 89 630 98 661 44 681 55 700 26V355H0Z"
+            fill="url(#wash)"
+            stroke="#94a8ff"
+            stroke-width="2.5"
+          />
+          <path
+            d="M0 265 40 242 80 259 125 223 160 238 208 173 250 186 293 143 333 182 375 192 396 178 429 212 473 178 488 192 526 162 569 198 614 124 648 153 700 108"
+            fill="none"
+            stroke="#52dbbc"
+            stroke-width="2"
+          />
+        </svg>
+      </div>
+      <div id="auth">Conectando…</div>
+    </div>
+    <header>
+      <strong
+        ><svg viewBox="0 0 34 32" width="32" fill="currentColor">
+          <path
+            d="M1 28 9 10h7L8 28zm11 0L23 3h7L19 28zm11 0 6-14 4 9-3 5z"
+          /></svg
+        >PriceMarket</strong
+      >
+      <button id="search" data-i="search">Buscar símbolo <kbd>/</kbd></button>
+      <nav>
+        <button class="active" id="home" data-i="chart">Gráfico</button
+        ><button id="markets" data-i="globe">Mercados</button>
+        <button id="portfolio" data-i="wallet" title="Carteras">Cartera</button>
+      </nav>
+      <button id="sync" title="Estado de sincronización">Guardado</button>
+      <div class="grow"></div>
+      <button id="bell" data-i="bell" title="Alertas"></button
+      ><button id="theme" data-i="sun" title="Tema"></button
+      ><button id="settings" title="Cuenta y ajustes"></button
+      ><button id="side" data-i="side" title="Lista de seguimiento"></button>
+    </header>
+    <main>
+      <section>
+        <div class="toolbar">
+          <button id="interval" class="active" title="Intervalo"></button>
+          <div id="periods"></div>
+          <i></i
+          ><button id="mode" data-i="chart" title="Tipo de gráfico"></button
+          ><i></i><button id="ind" data-i="fx">Indicadores</button>
+          <div class="grow"></div>
+          <button
+            id="multi"
+            data-i="multi"
+            title="Comparar dos gráficos"
+          ></button
+          ><button id="download" data-i="download" title="Exportar CSV"></button
+          ><button id="expand" data-i="expand" title="Ampliar"></button>
+        </div>
+        <div class="workspace">
+          <aside id="tools"></aside>
+          <article>
+            <div id="summary">
+              <div class="row">
+                <button id="asset"></button
+                ><button
+                  id="star"
+                  data-i="star"
+                  title="Añadir o quitar de la lista"
+                ></button
+                ><small id="source"></small>
+              </div>
+              <div id="price"></div>
+              <div id="sentiment" hidden></div>
+              <div id="ohlc"></div>
+              <div id="chips"></div>
+            </div>
+            <div id="plot"></div>
+            <div id="notice"></div>
+          </article>
+          <article id="second" hidden>
+            <div class="row">
+              <button id="otherSymbol"></button>
+              <div class="grow"></div>
+              <button
+                id="removeOther"
+                data-i="x"
+                title="Cerrar comparación"
+              ></button>
+            </div>
+            <div id="otherPrice"></div>
+            <small id="otherInfo"></small>
+            <div id="otherSentiment" hidden></div>
+            <div id="otherPlot"></div>
+          </article>
+        </div>
+        <footer>
+          <span id="status"></span>
+          <div class="grow"></div>
+          <button id="minus" data-i="minus" title="Alejar"></button
+          ><button id="reset" data-i="reset" title="Restablecer vista"></button
+          ><button id="plus" data-i="plus" title="Acercar"></button><i></i
+          ><time title="Hora peninsular española (Europe/Madrid)"></time>
+        </footer>
+      </section>
+      <aside id="watch">
+        <div class="heading">
+          Seguimiento
+          <div class="grow"></div>
+          <button data-i="plus" id="add" title="Añadir símbolo"></button
+          ><button id="edit" data-i="edit" title="Editar lista"></button>
+        </div>
+        <div class="cols">
+          <span>Símbolo</span><span>Último</span><span>Var. día</span>
+        </div>
+        <div id="list"></div>
+        <div id="detail"></div>
+      </aside>
+    </main>
+    <dialog>
+      <div class="heading">
+        <span id="title"></span>
+        <div class="grow"></div>
+        <button id="close" data-i="x" title="Cerrar"></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+  <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72c98a6ec4845e6',t:'MTc5ODc1NDgzNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72c98a6ec4845e6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
