@@ -1,31 +1,30 @@
-# PriceMarket Web 1.8.3
+# PriceMarket Web 1.9
 
-Actualización de la interfaz web para instalaciones existentes de PriceMarket.
+Interfaz para instalaciones existentes de PriceMarket. La vista de línea permite comparar dos activos, analizar un tramo y preparar una alerta desde el gráfico.
 
-## Vista de línea simple
+## Cómo usarla
 
-En **Tipo de gráfico → Línea simple** puedes elegir Día, Semana, Mes o Año. Los periodos se cuentan hacia atrás desde el último dato disponible. La cobertura depende del proveedor. Pasa el ratón o desliza el dedo sobre el gráfico para consultar precios de cierre.
+En **Tipo de gráfico → Línea simple**, elige Día, Semana, Mes o Año. En **Cuenta y ajustes → Gráfico al iniciar** puedes guardar tu vista predeterminada. El modo avanzado conserva las velas, las herramientas de dibujo y los indicadores.
 
-En **Cuenta y ajustes → Gráfico al iniciar** puedes guardar el periodo inicial en tu cuenta o volver a la vista avanzada.
+| Acción | Resultado |
+| --- | --- |
+| Mover el cursor o usar las flechas | La cabecera indica el precio histórico y su variación desde el primer punto. |
+| Arrastrar o usar Mayús y las flechas | Queda seleccionado un tramo y se muestra su variación en orden cronológico. |
+| Pulsar Escape o Quitar tramo | Vuelve la última cotización disponible. |
+| Pulsar Comparar | Se puede elegir un activo del seguimiento o buscar otro por nombre o símbolo. |
+| Pulsar Alerta tras marcar un tramo | Abre un borrador con el precio del punto elegido si la moneda coincide. Solo se guarda al confirmar. |
+| Ordenar seguimiento | Permite ordenar por subida, caída o símbolo y recuperar el orden original. |
 
-## Precio histórico en la versión 1.8.3
+## Interpretación de los datos
 
-Al recorrer la línea con el cursor o las flechas, el precio principal muestra el valor seleccionado y el porcentaje refleja la variación desde el inicio del periodo hasta ese punto. Al salir del gráfico o pulsar Escape, vuelve la última cotización disponible.
+- El periodo termina en el último dato disponible del proveedor. La cobertura depende del histórico y de las sesiones de mercado. Si falla la consulta diaria de cinco minutos, se intenta una consulta horaria.
+- Al comparar, las dos series parten de cero y muestran su rentabilidad porcentual en sus respectivas monedas, sin conversión. Se conserva el último dato de cada intervalo UTC con valores positivos en ambos activos. Los horarios de cierre pueden diferir. Los intervalos sin coincidencia se omiten y los puntos tienen separación uniforme.
+- La diferencia en puntos porcentuales (pp) es la variación del activo principal menos la del segundo. En una medición se calcula entre los extremos del tramo. La escala de ambas líneas sigue mostrando la referencia del primer intervalo común.
+- El resumen lateral se refiere al periodo representado, no al tramo marcado. La caída máxima es el mayor descenso desde un máximo previo de la serie hasta un punto posterior. En la vista individual el último punto puede incorporar la cotización en directo.
+- El resumen de seguimiento distingue los valores con cambios diarios conocidos de los que no tienen datos recientes. El orden elegido es temporal.
 
-## Mejoras de la versión 1.8.2
+## Integración y pruebas
 
-- Acceso rápido entre la línea simple y el gráfico avanzado en pantallas grandes.
-- Línea de referencia al precio de inicio y etiquetas de cierre mínimo y máximo.
-- Consulta de cierres con las flechas, Inicio y Fin. Escape cancela la selección. La lectura se conserva al actualizar los precios.
-- Si faltan datos de cinco minutos en la vista diaria, se intenta obtener el histórico por horas y se indica el respaldo en pantalla.
-- La vista simple suspende las consultas de comparación del segundo gráfico.
+Despliega juntos los cuatro archivos de `public/` en la instalación existente. Conserva el resto de los recursos, incluidos `chart.js`, `valuation.mjs`, los logos, el favicon y el servicio `/api/`. Este repositorio contiene la actualización de la interfaz y requiere el servidor de PriceMarket.
 
-## Integración
-
-Esta actualización contiene tres archivos que deben desplegarse juntos en el directorio `public/` de la aplicación existente.
-
-- `index.html` carga la interfaz.
-- `session.js` gestiona la sesión y la sincronización de preferencias.
-- `app.js` incorpora la vista simple y el selector de periodos.
-
-Conserva el resto de la instalación, incluidos `chart.js`, `style.css`, `valuation.mjs`, los logos y el servicio `/api/`. El repositorio solo contiene la actualización web. Para ejecutarla se necesita el servidor de PriceMarket.
+Para comprobar los cálculos, las mediciones y la precisión del formulario con Node.js, ejecuta `node --test tests/series.test.cjs` en la raíz del repositorio. Las pruebas utilizan datos sintéticos.

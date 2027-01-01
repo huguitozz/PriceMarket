@@ -1,7 +1,8 @@
-import { initial, persist, request as api, user } from "./session.js?v=web183";
+import { initial, persist, request as api, user } from "./session.js?v=pm190";
 import { Chart, indicatorSpecs, formatMadridClock, formatMadridDateTime } from "./chart.js?v=zoom14";
 const $ = (id) => document.getElementById(id);
 const paths = {
+  sort: "M3 5h11M3 11h8M3 17h5M18 4v16m-4-4 4 4 4-4",
   wallet: "M20 8V5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16V8H5m16 4h-6v4h6",
   bell: "M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0",
   multi: "M3 4h18v16H3zM12 4v16",
@@ -162,6 +163,11 @@ function marketFmt(symbol, n) {
     maximumFractionDigits: digits,
   });
 }
+function alertLevel(symbol,value) {
+  // Match the visible precision without locale-dependent thousands separators.
+  const digits=symbol.endsWith("=X")?(symbol.endsWith("JPY=X")?3:5):value>=50?2:value>=1?4:8;
+  return Number(value.toFixed(digits))||value;
+}
 const pct = (n) =>
   Number.isFinite(n)
     ? '<span class="' +
@@ -261,39 +267,10 @@ quickView.onclick=()=>switchSimple(simple?null:lastRange);
 $("mode").after(quickView);
 const simpleBox=document.createElement("div");
 simpleBox.id="pmSimple";
-simpleBox.innerHTML='<div id="pmRead"></div><div id="pmLine"></div><div id="pmDates"></div><div id="pmRanges"></div>';
+simpleBox.innerHTML='<div id="pmStrip"><div id="pmRead"></div><button id="clearRange" title="Cancelar medición" hidden>'+icon("x")+'Quitar tramo</button></div><div id="pmLine"></div><div id="pmDates"></div><div id="pmRanges"></div>';
 $("plot").after(simpleBox);
-const simpleStyle=document.createElement("style");
-simpleStyle.textContent=`
-#pmSimple{display:none}
-body.simpleView #pmSimple{display:flex;flex-direction:column;flex:1;min-height:0;padding:5px 14px 10px}
-body.simpleView :is(#plot,#ohlc,#chips,#tools,#ind,#interval,#periods,#multi,#second,.toolbar i,.toolbar [data-pm=pen],footer #plus,footer #minus,footer #reset){display:none!important}
-body.simpleView .pmGrid :is([data-pm=multi],[data-pm=ind],[data-pm=pen],[data-pm=plus],[data-pm=minus],[data-pm=reset]){display:none}
-body.simpleView #mode{color:var(--accent);font-size:13px;width:auto;gap:6px;min-width:120px}
-@media(min-width:1200px){#pmRanges{max-width:560px;width:100%;margin:16px auto 4px} #pmSimple #pmRead,#pmSimple #pmDates{font-size:13px}}
-#pmLine{flex:1;min-height:0;touch-action:none;position:relative;cursor:crosshair}
-#pmLine svg{width:100%;height:100%;position:absolute;inset:0}
-#pmRead,#pmDates{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);gap:5px;flex-wrap:wrap}
-#pmRead{min-height:20px;align-items:center}
-#pmRanges{display:flex;gap:4px;padding:4px;background:var(--panel);border:1px solid var(--grid);border-radius:14px;margin-top:10px}
-#pmRanges button{flex:1;justify-content:center;min-height:40px;padding:5px 2px;font-size:14px}
-#pmRanges button.active{background:var(--active);color:var(--accent)}
-@media(max-height:460px){#pmRanges{margin-top:2px;padding:0}#pmRanges button{min-height:32px}#pmRead{display:none}}
-`;
-simpleStyle.textContent+=`
-#quickView{display:none}
-@media(min-width:1350px){#quickView{display:flex;color:var(--accent);background:var(--active);font-size:13px;padding:8px 12px}}
-body.simpleView #quickView{display:flex;font-size:13px;color:var(--accent)}
-#pmLine:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-#pmRead span{font-weight:600;color:var(--text);background:var(--hover);padding:5px 9px;border-radius:7px}
-#pmRanges button{font-weight:600;transition:background .15s ease}
-#pmRanges button.active{box-shadow:inset 0 0 0 1px var(--accent)}
-#pmDates{padding-top:6px}
-@media(max-width:800px){body.simpleView #quickView{display:none} #pmRead span{padding:3px 4px;font-size:11px}}
-`;
-document.head.append(simpleStyle);
 $("pmLine").tabIndex=0;
-$("pmLine").setAttribute("aria-label","Histórico de precios. Usa las flechas para consultar cada cierre y Escape para salir.");
+$("pmLine").setAttribute("aria-label","Histórico de precios. Flechas para consultar, Mayús y flechas para medir, Escape para salir.");
 $("pmRanges").setAttribute("role","group");
 $("pmRanges").setAttribute("aria-label","Periodo del gráfico");
 function switchSimple(k){
@@ -324,46 +301,237 @@ function trimPeriod(rows,k){
   }
   return rows.filter(r=>r.time>=d.getTime()/1000);
 }
+// The chart uses actual samples, never a forward-filled quote from a closed market.
+function commonCloses(left,right,seconds){
+  const bucket=rows=>{
+    const map=new Map();
+    for(const row of rows)
+      if(Number.isFinite(row.time)&&Number.isFinite(row.close)&&row.close>0)
+        map.set(Math.floor(row.time/seconds),row);
+    return map;
+  };
+  const b=bucket(right), out=[];
+  for(const [key,row] of bucket(left)){
+    const match=b.get(key);
+    if(match)out.push({...row,peer:match.close,peerTime:match.time});
+  }
+  return out;
+}
+function periodStats(values){
+  let peak=values[0],low=peak,drop=0;
+  for(const value of values){
+    peak=Math.max(peak,value);
+    low=Math.min(low,value);
+    if(peak>0)drop=Math.min(drop,(value/peak-1)*100);
+  }
+  return {low,high:peak,drop,net:values.at(-1)-values[0]};
+}
+function pctFrom(value,start){
+  return start>0?(value/start-1)*100:NaN;
+}
+function normalSeries(values){
+  return values.map(v=>pctFrom(v,values[0]));
+}
+function simpleGrid(min,max,count){
+  const span=max-min||Math.abs(max)*0.02||1;
+  const unit=Math.pow(10,Math.floor(Math.log10(span/count)));
+  const step=unit*([1,2,2.5,5,10].find(v=>v*unit>=span/count)||10);
+  const levels=[];
+  const first=Math.ceil(min/step);
+  for(let i=0;i<=count+1;i++){
+    const v=(first+i)*step;
+    if(v>max)break;
+    levels.push(v);
+  }
+  return levels;
+}
+// End of numeric helpers.
+let benchmark=null, paired=null, comparisonEpoch=0, pinned=null, dragging=null;
+const line=$("pmLine");
+const compareBtn=$("compareLine");
+const signed=(v,digits=2)=>Number.isFinite(v)?(v>0?"+":"")+v.toFixed(digits).replace(".",","):"—";
+const deltaLabel=v=>Number.isFinite(v)?signed(v)+" %":"—";
+const selectedRows=()=>paired?.rows||bars;
+const setPoint=(v)=>{inspectedTime=v;pinned=null;dragging=null;};
+function clearMeasure(){
+  setPoint(null);
+  lastPaint?.cursor?.(null);
+}
+function pickPeer(){
+  modal("Comparar con "+name(state.symbol));
+  $("content").innerHTML='<p class="muted">Variación porcentual desde el primer cierre común, en la moneda de cada activo. Solo se incluyen intervalos con datos de ambos.</p><div id="peerChoices"></div>';
+  if(benchmark)button("peerChoices",icon("x")+"Quitar comparación",()=>{dialog.close();choosePeer(null)}).className="option";
+  const choices=[...new Set([...state.watch,"BTC-USD","ETH-USD","^GSPC","GC=F","AAPL"])]
+    .filter(s=>s!==state.symbol).slice(0,7);
+  button("peerChoices",icon("search")+"Buscar otro activo",()=>search(choosePeer)).className="option";
+  for(const s of choices)
+    button("peerChoices",badge(s)+"<b>"+esc(name(s))+"</b><small>"+esc(s)+"</small>",()=>{
+      dialog.close();choosePeer(s);
+    },benchmark===s).classList.add("option");
+}
+function choosePeer(s){
+  if(s===state.symbol)return toast("Elige otro activo");
+  benchmark=s;
+  paired=null;setPoint(null);lastPaint=null;
+  simpleDraw(chart.marketPrice);
+  if(mainFeed&&!demo)showFeed(mainFeed,state.symbol,chart,false);
+  loadPeer();
+}
+function peerState(pending=false){
+  compareBtn.classList.toggle("active",!!benchmark);
+  compareBtn.innerHTML=icon("multi")+"<span>"+(benchmark?esc(short(benchmark)):"Comparar")+"</span>";
+  compareBtn.setAttribute("aria-label",benchmark?"Cambiar comparación con "+short(benchmark):"Comparar rendimientos");
+  $("peerClear").hidden=!benchmark;
+  $("pmLine").setAttribute("aria-busy",String(pending));
+  if(pending&&!paired)$("pmRead").textContent="Buscando cierres comunes con "+short(benchmark)+"…";
+}
+async function loadPeer(){
+  const epoch=++comparisonEpoch, symbol=benchmark;
+  peerState(!!(symbol&&simple));
+  if(!symbol||!simple||!mainFeed||!bars.length)return;
+  const res=mainFeed.resolution;
+  const get=interval=>demo?Promise.resolve({bars:simulate(symbol,interval),source:"DEMO",currency:"SIM"}):
+    api("chart?symbol="+encodeURIComponent(symbol)+"&interval="+interval);
+  try{
+    let data, resolution=res;
+    try{data=await get(res)}
+    catch(e){
+      if(epoch!==comparisonEpoch||res!=="5m"||[401,403,429].includes(e.status))throw e;
+      resolution="1h";data=await get(resolution);
+    }
+    if(epoch!==comparisonEpoch)return;
+    const rows=commonCloses(bars,data.bars,spans[resolution]);
+    if(rows.length<2)throw new Error("No hay suficientes cierres comunes. Prueba otro periodo.");
+    paired={rows,symbol,resolution,source:data.source,currency:data.currency,stale:data.stale};
+    lastPaint=null;
+    simpleDraw(null);
+    if(!demo)showFeed(mainFeed,state.symbol,chart,false);
+  }catch(e){
+    if(epoch!==comparisonEpoch)return;
+    paired=null;benchmark=null;lastPaint=null;
+    simpleDraw(chart.marketPrice);
+    toast(e.message?.includes("cierres comunes")?e.message:"Sin histórico para "+short(symbol)+". Se mantiene el gráfico principal.");
+  }finally{if(epoch===comparisonEpoch)peerState()}
+}
+compareBtn.onclick=pickPeer;
+$("peerClear").onclick=()=>choosePeer(null);
+$("clearRange").onclick=clearMeasure;
+$("quickAlert").onclick=()=>{
+  const selected=selectedRows().find(b=>b.time===inspectedTime);
+  const target=selected && selected===bars.at(-1) && Number.isFinite(lastPaint?.live) ? lastPaint.live : selected?.close;
+  createAlert(state.symbol,target,mainFeed?.currency);
+};
+function showPeriod(values){
+  const {low,high,drop,net}=periodStats(values);
+  const fmtPrice=v=>marketFmt(state.symbol,v);
+  const pos=high>low?(values.at(-1)-low)/(high-low)*100:50;
+  $("detail").innerHTML='<div class="summaryHead"><b>'+esc(short(state.symbol))+' · '+windowsPM[simple]+'</b><small>'+values.length+' puntos</small></div>'+
+    '<div class="row"><small>Mínimo</small><small>Máximo</small></div><div class="track"><em style="left:'+pos+'%"></em></div>'+
+    '<div class="row"><b>'+fmtPrice(low)+'</b><b>'+fmtPrice(high)+'</b></div>'+
+    '<div class="periodData"><div>Inicio <b>'+fmtPrice(values[0])+'</b></div><div>Cambio <b class="'+(net>=0?'up':'down')+'">'+(net>0?'+':net<0?'−':'')+fmtPrice(Math.abs(net))+'</b></div>'+
+    '<div title="Mayor retroceso desde un máximo anterior hasta un cierre posterior">Caída máxima <b>'+deltaLabel(drop)+'</b></div></div>';
+}
 function simpleDraw(live){
   if(!simple||!bars.length)return;
-  const host=$("pmLine"),w=host.clientWidth,h=host.clientHeight;
-  if(w<30||h<24)return;
-  if(lastPaint && lastPaint.rows===bars && lastPaint.live===live && lastPaint.w===w && lastPaint.h===h)return;
-  lastPaint={rows:bars,live,w,h};
-  const values=bars.map(b=>b.close);
-  if(Number.isFinite(live))values[values.length-1]=live;
-  const lo=Math.min(...values),hi=Math.max(...values),n=values.length;
-  const x=i=>n===1?w/2:8+i*(w-16)/(n-1),y=i=>hi===lo?h/2:10+(hi-values[i])*(h-20)/(hi-lo);
-  const c=values[n-1]>=values[0]?"var(--up)":"var(--down)";
-  const path=values.map((v,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(i).toFixed(2)).join("");
-  const baseline='<path d="M8 '+y(0)+'H'+(w-8)+'" stroke="var(--muted)" stroke-opacity=".5" stroke-dasharray="4 5"/>';
-  host.innerHTML='<svg aria-label="Precios de cierre" role="img"><defs><linearGradient id="pmFade" x2="0" y2="1"><stop stop-color="'+c+'" stop-opacity=".24"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></linearGradient></defs>'+baseline+'<path d="'+path+' L'+x(n-1)+' '+h+' L'+x(0)+' '+h+'Z" fill="url(#pmFade)"/><path d="'+path+'" stroke="'+c+'" stroke-width="2.2" fill="none" stroke-linejoin="round"/><circle cx="'+x(n-1)+'" cy="'+y(n-1)+'" r="4" fill="'+c+'"/><path id="pmGuide" stroke="var(--muted)" stroke-dasharray="3 4"/><circle id="pmPoint" fill="'+c+'" stroke="var(--panel)" stroke-width="2" r="0"/></svg>';
-  const date=i=>new Date(bars[i].time*1000).toLocaleString("es-ES",{timeZone:"Europe/Madrid",day:"numeric",month:"short",...(simple==="year"?{year:"numeric"}:simple==="day"?{hour:"2-digit",minute:"2-digit"}:{})});
+  const w=line.clientWidth,h=line.clientHeight,rows=selectedRows();
+  if(paired)live=null;
+  if(w<80||h<24)return;
+  if(lastPaint&&lastPaint.rows===rows&&lastPaint.live===live&&lastPaint.w===w&&lastPaint.h===h)return;
+  const values=rows.map(b=>b.close),n=values.length;
+  if(Number.isFinite(live))values[n-1]=live;
+  const one=paired?normalSeries(values):values,two=paired?normalSeries(rows.map(b=>b.peer)):[];
+  const min=Math.min(...one,...two),max=Math.max(...one,...two);
+  const extent=max-min||Math.abs(max)*.02||1;
+  const low=min-.075*extent,high=max+.075*extent;
   const price=v=>marketFmt(state.symbol,v);
-  const pair=(id,a,b)=>{$(id).replaceChildren(...[a,b].map(t=>{const el=document.createElement("span");el.textContent=t;return el}))};
-  const headline=(value,selected)=>{
-    const change=values[0]!==0?pct((value/values[0]-1)*100):"";
-    $("price").innerHTML="<b>"+price(value)+"</b> <small>"+esc(mainFeed?.currency||"")+
-      "</small> "+change+" <small>"+(selected?"Hasta este punto":windowsPM[simple])+"</small>";
+  const axis=v=>paired?deltaLabel(v):price(v);
+  const pad=Math.min(w*.27,Math.max(58,Math.max(axis(low).length,axis(high).length)*6.8+9));
+  const edge=w-pad,top=Math.min(9,h*.12),bottom=h-top;
+  const x=i=>n===1?edge/2:6+i*(edge-12)/(n-1);
+  const y=v=>top+(high-v)*(bottom-top)/(high-low);
+  const color=paired?"var(--primaryLine)":(values[n-1]>=values[0]?"var(--up)":"var(--down)");
+  const path=series=>series.map((v,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(v).toFixed(2)).join("");
+  const firstPath=path(one);
+  const levels=simpleGrid(low,high,Math.max(2,Math.floor(h/52)));
+  const grid=levels.map(v=>'<path d="M5 '+y(v)+'H'+edge+'" stroke="var(--grid)"/><text x="'+(w-2)+'" y="'+y(v)+'" text-anchor="end" dominant-baseline="central">'+axis(v)+'</text>').join("");
+  const curve=(d,c)=>'<path d="'+d+'" stroke="'+c+'" stroke-width="2.1" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
+  const dot=(i,v,c)=>'<circle cx="'+x(i)+'" cy="'+y(v)+'" r="7" fill="'+c+'" opacity=".16"/><circle cx="'+x(i)+'" cy="'+y(v)+'" r="3.6" fill="'+c+'"/>';
+  line.innerHTML='<svg aria-label="Precios de cierre" role="img"><defs><linearGradient id="pmFade" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".21"/><stop offset="1" stop-color="'+color+'" stop-opacity=".01"/></linearGradient></defs>'+grid+
+    '<path d="M5 '+y(one[0])+'H'+edge+'" stroke="var(--muted)" stroke-opacity=".6" stroke-dasharray="3 5"/>'+
+    (paired?curve(path(two),"var(--peerLine)")+dot(n-1,two[n-1],"var(--peerLine)"):'<path d="'+firstPath+' L'+x(n-1)+' '+h+' L'+x(0)+' '+h+'Z" fill="url(#pmFade)"/>')+
+    curve(firstPath,color)+dot(n-1,one[n-1],color)+
+    '<rect id="pmShade" fill="var(--accent)" opacity=".10" height="100%" width="0"/><path id="pmGuide" stroke="var(--muted)" stroke-dasharray="3 3"/><circle id="pmPoint" fill="'+color+'" stroke="var(--panel)" stroke-width="2" r="0"/><circle id="pmPeerPoint" fill="var(--peerLine)" stroke="var(--panel)" stroke-width="2" r="0"/></svg>';
+  const date=i=>new Date(rows[i].time*1000).toLocaleString("es-ES",{timeZone:"Europe/Madrid",...(simple==="day"?{hour:"2-digit",minute:"2-digit"}:simple==="year"?{month:"short",year:"2-digit"}:{day:"numeric",month:"short"})});
+  const dates=$("pmDates");
+  dates.replaceChildren();dates.style.marginRight=pad+"px";
+  const count=Math.min(n,Math.max(2,Math.min(7,Math.floor(edge/115))));
+  let prev="";
+  for(let k=0;k<count;k++){
+    const i=Math.round(k*(n-1)/Math.max(1,count-1));
+    const label=date(i);
+    if(prev===label&&k!==count-1)continue;
+    const el=document.createElement("span");
+    el.textContent=label;el.title=stamp(rows[i].time);dates.append(el);prev=label;
+  }
+  showPeriod(values);
+  const idx=t=>t==null?-1:rows.findIndex(b=>b.time===t);
+  const point=(id,i,v)=>{const el=$(id);el.setAttribute("cx",x(i));el.setAttribute("cy",y(v));el.setAttribute("r",5)};
+  const read=$("pmRead");
+  const legend=(sym,v,cls)=>'<span class="legend '+cls+'">'+esc(short(sym))+' <b>'+deltaLabel(v)+'</b></span>';
+  const cursor=index=>{
+    const active=index!==null&&index>=0;
+    const i=active?index:n-1;
+    const anchor=idx(dragging?.start??pinned?.start);
+    const measuring=active&&anchor>=0&&anchor!==i;
+    const left=measuring?Math.min(anchor,i):0,right=measuring?Math.max(anchor,i):i;
+    const delta=pctFrom(values[right],values[left]);
+    const peerDelta=paired?pctFrom(rows[right].peer,rows[left].peer):null;
+    inspectedTime=active?rows[i].time:null;
+    const change=measuring?"Tramo":active?"Hasta este punto":paired?"En común":windowsPM[simple];
+    $("price").innerHTML="<b>"+price(values[i])+"</b> <small>"+esc(mainFeed.currency||"")+"</small> "+pct(delta)+" <small>"+change+"</small>";
+    const datesText=measuring?stamp(rows[left].time)+" → "+stamp(rows[right].time):active?stamp(rows[i].time):"";
+    const hint=paired?"Arrastra para comparar un tramo":"Arrastra para medir";
+    const stat=paired?legend(state.symbol,delta,"baseSeries")+legend(paired.symbol,peerDelta,"peerSeries")+
+      '<span class="spread" title="Diferencia en puntos porcentuales">'+signed(delta-peerDelta)+' pp</span>':"";
+    const net=values[right]-values[left];
+    read.innerHTML=stat+'<span class="readTime">'+esc(datesText||hint)+'</span>'+
+      (!paired?'<span class="net">'+(net>0?"+":net<0?"−":"")+price(Math.abs(net))+" "+esc(mainFeed.currency||"")+'</span>':"");
+    read.title=paired?name(paired.symbol)+" · "+paired.source+" · "+paired.currency+" · sin conversión de divisas":"Variación desde el primer cierre o entre los puntos seleccionados";
+    $("clearRange").hidden=!pinned;
+    $("pmShade").setAttribute("x",x(left));
+    $("pmShade").setAttribute("width",measuring?x(right)-x(left):0);
+    $("pmGuide").setAttribute("d",active?"M"+x(i)+" 0V"+h+(measuring?"M"+x(anchor)+" 0V"+h:""):"");
+    if(active){point("pmPoint",i,one[i]);if(paired)point("pmPeerPoint",i,two[i])}
+    else for(const id of ["pmPoint","pmPeerPoint"])$(id).setAttribute("r",0);
   };
-  const reset=()=>{inspectedTime=null;headline(values[n-1],false);pair("pmRead","Cierre mín. "+price(lo),"Cierre máx. "+price(hi));$("pmPoint").setAttribute("r",0);$("pmGuide").removeAttribute("d")};
-  pair("pmDates",date(0),date(n-1));
-  const inspect=i=>{
-    inspectedTime=bars[i].time;
-    headline(values[i],true);
-    pair("pmRead",formatMadridDateTime(bars[i].time*1000),windowsPM[simple]);
-    $("pmGuide").setAttribute("d","M"+x(i)+" 0V"+h);
-    for(const [key,v] of Object.entries({cx:x(i),cy:y(i),r:5}))$("pmPoint").setAttribute(key,v);
+  if(pinned&&(idx(pinned.start)<0||idx(pinned.end)<0))pinned=null;
+  cursor(idx(inspectedTime));
+  lastPaint={rows,live,w,h,cursor};
+  const locate=e=>Math.max(0,Math.min(n-1,Math.round((e.clientX-line.getBoundingClientRect().left-6)*(n-1)/(edge-12))));
+  line.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    line.setPointerCapture(e.pointerId);
+    pinned=null;dragging={start:rows[locate(e)].time,id:e.pointerId};
+    cursor(locate(e));
   };
-  const previous=bars.findIndex(b=>b.time===inspectedTime);
-  if(previous>=0)inspect(previous);else reset();
-  host.onpointerdown=host.onpointermove=e=>inspect(Math.max(0,Math.min(n-1,Math.round((e.clientX-host.getBoundingClientRect().left-8)*(n-1)/(w-16)))));
-  host.onpointerleave=host.onpointercancel=host.onblur=reset;
-  host.onkeydown=e=>{
-    if(e.key==="Escape")return reset();
-    const current=bars.findIndex(b=>b.time===inspectedTime);
+  line.onpointermove=e=>{if(!pinned&&e.isPrimary&&rows[locate(e)].time!==inspectedTime)cursor(locate(e))};
+  line.onpointerup=e=>{
+    if(dragging?.id!==e.pointerId)return;
+    const end=rows[locate(e)].time;
+    if(end!==dragging.start||e.pointerType!=="mouse")pinned={start:dragging.start,end};
+    dragging=null;cursor(locate(e));
+  };
+  line.onpointerleave=line.onblur=()=>{if(!dragging&&!pinned)cursor(null)};
+  line.onpointercancel=clearMeasure;
+  line.onkeydown=e=>{
+    if(e.key==="Escape"){e.stopPropagation();clearMeasure();return}
+    const current=idx(inspectedTime);
     const i={ArrowLeft:current<0?n-1:current-1,ArrowRight:current+1,Home:0,End:n-1}[e.key];
-    if(Number.isInteger(i)){e.preventDefault();inspect(Math.max(0,Math.min(n-1,i)))}
+    if(!Number.isInteger(i))return;
+    e.preventDefault();
+    const j=Math.max(0,Math.min(n-1,i));
+    pinned=e.shiftKey?{start:pinned?.start??rows[Math.max(0,current)].time,end:rows[j].time}:null;
+    cursor(j);
   };
 }
 new ResizeObserver(()=>simpleDraw(chart.marketPrice)).observe($("pmLine"));
@@ -511,11 +679,47 @@ let ticks = {},
   streamKey = "",
   lastEvent = 0,
   portfolioData = null;
+let sortWatch="manual";
+function dayChange(s){
+  const q=quotes[s],t=ticks[s];
+  if(q?.stale)return null;
+  if(t&&q&&t.currency===q.currency&&q.previousClose>0)return pctFrom(t.price,q.previousClose);
+  return Number.isFinite(q?.change)?q.change:null;
+}
+function watchSummary(){
+  const changes=state.watch.map(dayChange).filter(Number.isFinite);
+  const up=changes.filter(v=>v>0).length,down=changes.filter(v=>v<0).length;
+  const neutral=state.watch.length-up-down, scale=state.watch.length||1;
+  const key=[up,down,neutral,changes.length].join("/");
+  if($("breadth").dataset.key===key)return;
+  $("breadth").dataset.key=key;
+  $("breadth").hidden=!state.watch.length;
+  $("breadth").innerHTML='<div><b class="up">↗ '+up+' suben</b><span>'+changes.length+' de '+state.watch.length+' con datos</span><b class="down">↘ '+down+' bajan</b></div><div class="breadthBar"><span style="width:'+up/scale*100+'%"></span><span style="width:'+neutral/scale*100+'%"></span><span style="width:'+down/scale*100+'%"></span></div>';
+}
+function orderedSymbols(){
+  const list=[...state.watch];
+  if(sortWatch==="manual"||editing)return list;
+  return list.sort((a,b)=>{
+    if(sortWatch==="az")return short(a).localeCompare(short(b));
+    const x=dayChange(a),y=dayChange(b);
+    if(x===null||y===null)return Number(x===null)-Number(y===null);
+    return sortWatch==="best"?y-x:x-y;
+  });
+}
+$("sortWatch").onclick=()=>options("Orden de seguimiento",{
+  manual:"Mi orden",best:"Mayor subida del día",worst:"Mayor caída del día",az:"Símbolo · A–Z"
+},[sortWatch],v=>{
+  sortWatch=v;
+  $("sortWatch").classList.toggle("active",v!=="manual");
+  $("dayLabel").textContent=({best:"Día ↓",worst:"Día ↑"})[v]||"Var. día";
+  watch();
+});
+
 function watch() {
   $("star").classList.toggle("active", state.watch.includes(state.symbol));
   $("edit").classList.toggle("active", editing);
   $("list").replaceChildren();
-  for (const s of state.watch) {
+  for (const s of orderedSymbols()) {
     let q = quotes[s],
       p = q?.prices || [],
       lo = Math.min(...p),
@@ -716,6 +920,7 @@ $("add").onclick = () => search(true);
 $("home").onclick = () => chart.reset();
 document.onkeydown = (e) => {
   if (dialog.open) return;
+  if(e.key==="Escape"&&simple&&pinned){clearMeasure();return}
   if (e.key === "/") {
     e.preventDefault();
     search();
@@ -841,6 +1046,12 @@ async function showSentiment(id, symbol) {
 async function load(refresh = false) {
   showSentiment("sentiment",state.symbol);
   if (!refresh) {
+    ++comparisonEpoch;
+    if(!simple||benchmark===state.symbol)benchmark=null;
+    paired=null;
+    setPoint(null);
+    peerState(false);
+    $("clearRange").hidden=true;
     mainFeed = null;
     chart.marketPrice = null;
     $("source").classList.remove("realtime");
@@ -888,7 +1099,7 @@ async function load(refresh = false) {
       badge(s) + esc(name(s)) + " <small>" + esc(s) + "</small>";
     $("source").textContent = demo ? "DEMO" : "";
     inspectedTime=null;lastPaint=null;
-    $("pmLine").onpointerdown=$("pmLine").onpointermove=$("pmLine").onkeydown=$("pmLine").onpointerleave=$("pmLine").onblur=$("pmLine").onpointercancel=null;
+    line.onpointerup=$("pmLine").onpointerdown=$("pmLine").onpointermove=$("pmLine").onkeydown=$("pmLine").onpointerleave=$("pmLine").onblur=$("pmLine").onpointercancel=null;
     for(const id of ["pmLine","pmRead","pmDates"])$(id).replaceChildren();
     bars = [];
     chart.setData([], key);
@@ -901,6 +1112,7 @@ async function load(refresh = false) {
   try {
     const fetchBars=interval=>api("chart?symbol="+encodeURIComponent(s)+"&interval="+interval);
     let data;
+    let resolution=v;
     if(demo)data={bars:simulate(s,v),source:"DEMO · Simulación",currency:"SIM"};
     else {
       try {
@@ -908,12 +1120,13 @@ async function load(refresh = false) {
         if(!data.bars?.length)throw new Error("No hay datos");
       } catch(error) {
         if(id!==serial||simple!=="day"||[401,403,429].includes(error.status))throw error;
+        resolution="1h";
         data=await fetchBars("1h");
         data={...data,source:data.source+" · 1 h",fallback:true};
       }
     }
     if (id !== serial) return;
-    if(simple)data={...data,bars:trimPeriod(data.bars,simple)};
+    if(simple)data={...data,resolution,bars:trimPeriod(data.bars,simple)};
     if(!data.bars.length)throw new Error("No hay cierres para este periodo.");
     bars = data.bars;
     let b = bars.at(-1),
@@ -935,7 +1148,7 @@ async function load(refresh = false) {
       "</small>" +
       pct((b.close / base - 1) * 100) +
       (simple?" <small>"+windowsPM[simple]+"</small>":" <small>vs. vela ant.</small>");
-    if(simple)simpleDraw(null);
+    if(simple){lastPaint=null;simpleDraw(null)}
     chart.setData(bars, key);
     $("status").className = demo || data.stale ? "warn" : "";
     $("status").textContent = demo
@@ -959,6 +1172,10 @@ async function load(refresh = false) {
         ? b.volume.toLocaleString("es-ES", { notation: "compact" })
         : "—") +
       "</div>";
+    if(simple){
+      showPeriod(selectedRows().map(b=>b.close));
+      if(benchmark)loadPeer();
+    }
     showFeed(mainFeed, state.symbol, chart, false);
   } catch (e) {
     if (id !== serial) return;
@@ -1258,7 +1475,7 @@ async function alertsView() {
     el.textContent = e.message;
   }
 }
-async function createAlert(symbol) {
+async function createAlert(symbol, suggested, currency) {
   if (demo) return alert("Sal del modo demo para configurar alertas.");
   modal("Nueva alerta · " + symbol);
   $("content").innerHTML = '<div id="createAlert">Consultando precio…</div>';
@@ -1267,6 +1484,12 @@ async function createAlert(symbol) {
     const q = await actualPrice(symbol);
     if (!el.isConnected) return;
     el.innerHTML = `<p>Último precio disponible · ${fmt(q.price)} ${esc(q.currency)}</p><form><label>Condición<select name="direction"><option value="above">Igual o superior a</option><option value="below">Igual o inferior a</option></select></label><label>Precio en ${esc(q.currency)}<input name="target" type="number" step="any" min="0.000000000001" required></label><button class="primary">Crear alerta</button></form>`;
+    if(Number.isFinite(suggested)&&suggested>0&&currency===q.currency){
+      const fields=el.querySelector("form").elements;
+      const target=alertLevel(symbol,suggested);
+      fields.target.value=String(target);
+      fields.direction.value=target<q.price?"below":"above";
+    }
     el.querySelector("form").onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1521,6 +1744,7 @@ function tickTime(t) {
   return formatMadridClock(t.time * 1000);
 }
 function refreshTickers() {
+  watchSummary();
   for (const b of $("list").querySelectorAll("[data-symbol]")) {
     const s = b.dataset.symbol,
       base = quotes[s],
@@ -1585,7 +1809,7 @@ function showFeed(data, s, view, secondary) {
     view.marketPrice = marker;
     view.draw();
   }
-  if(secondary || !simple || inspectedTime===null) box.innerHTML =
+  if(secondary || !simple) box.innerHTML =
     "<b>" +
     marketFmt(s, price) +
     "</b> <small>" +
@@ -1601,12 +1825,21 @@ function showFeed(data, s, view, secondary) {
     ? "En directo · " + tick.source + " · " + tickTime(tick)
     : origin + (secondary ? " · " + stamp(last.time) : "");
   label.classList.toggle("realtime", !!tick);
+  if(!secondary&&simple&&paired){
+    label.textContent="Cierres comunes · "+paired.resolution+((data.stale||paired.stale)?" · Caché":"");
+    label.classList.remove("realtime");
+  }
   label.title =
     "Velas de " +
     origin +
     " · " +
     stamp(last.time) +
     (tick ? " · Última operación en " + tick.source : "");
+  if(!secondary&&simple&&paired){
+    $("status").className=paired.stale||data.stale?"warn":"";
+    $("status").textContent="Intervalos comunes · "+origin+" / "+paired.source+" · "+stamp(paired.rows.at(-1).time);
+    return;
+  }
   if (!secondary) {
     $("status").className = tick ? "" : "warn";
     $("status").textContent = tick

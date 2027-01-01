@@ -11,7 +11,11 @@ export async function request(path, data) {
     signal: AbortSignal.timeout(data ? 18000 : 45000),
     cache: "no-store",
   });
-  const json = await res.json();
+  let json;
+  try { json = await res.json(); }
+  catch {
+    throw Object.assign(new Error("El servidor no ha respondido correctamente. Vuelve a intentarlo."), {status:res.status});
+  }
   if (!res.ok) {
     if (res.status === 401 && user && path !== "password") {
       document.body.replaceChildren();
@@ -157,7 +161,7 @@ async function start() {
   });
   document.addEventListener("visibilitychange", sync);
   setInterval(sync, 20000);
-  await import("./app.js?v=web183");
+  await import("./app.js?v=pm190");
 }
 start().catch((e) => {
   console.error(e);
