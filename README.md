@@ -1,4 +1,4 @@
-# PriceMarket Web 1.8.2
+# PriceMarket Web 1.8.3
 
 Actualización de la interfaz web para instalaciones existentes de PriceMarket.
 
@@ -7,6 +7,10 @@ Actualización de la interfaz web para instalaciones existentes de PriceMarket.
 En **Tipo de gráfico → Línea simple** puedes elegir Día, Semana, Mes o Año. Los periodos se cuentan hacia atrás desde el último dato disponible. La cobertura depende del proveedor. Pasa el ratón o desliza el dedo sobre el gráfico para consultar precios de cierre.
 
 En **Cuenta y ajustes → Gráfico al iniciar** puedes guardar el periodo inicial en tu cuenta o volver a la vista avanzada.
+
+## Precio histórico en la versión 1.8.3
+
+Al recorrer la línea con el cursor o las flechas, el precio principal muestra el valor seleccionado y el porcentaje refleja la variación desde el inicio del periodo hasta ese punto. Al salir del gráfico o pulsar Escape, vuelve la última cotización disponible.
 
 ## Mejoras de la versión 1.8.2
 

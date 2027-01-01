@@ -1,4 +1,4 @@
-import { initial, persist, request as api, user } from "./session.js?v=web182";
+import { initial, persist, request as api, user } from "./session.js?v=web183";
 import { Chart, indicatorSpecs, formatMadridClock, formatMadridDateTime } from "./chart.js?v=zoom14";
 const $ = (id) => document.getElementById(id);
 const paths = {
@@ -341,11 +341,17 @@ function simpleDraw(live){
   const date=i=>new Date(bars[i].time*1000).toLocaleString("es-ES",{timeZone:"Europe/Madrid",day:"numeric",month:"short",...(simple==="year"?{year:"numeric"}:simple==="day"?{hour:"2-digit",minute:"2-digit"}:{})});
   const price=v=>marketFmt(state.symbol,v);
   const pair=(id,a,b)=>{$(id).replaceChildren(...[a,b].map(t=>{const el=document.createElement("span");el.textContent=t;return el}))};
-  const reset=()=>{inspectedTime=null;pair("pmRead","Cierre mín. "+price(lo),"Cierre máx. "+price(hi));$("pmPoint").setAttribute("r",0);$("pmGuide").removeAttribute("d")};
+  const headline=(value,selected)=>{
+    const change=values[0]!==0?pct((value/values[0]-1)*100):"";
+    $("price").innerHTML="<b>"+price(value)+"</b> <small>"+esc(mainFeed?.currency||"")+
+      "</small> "+change+" <small>"+(selected?"Hasta este punto":windowsPM[simple])+"</small>";
+  };
+  const reset=()=>{inspectedTime=null;headline(values[n-1],false);pair("pmRead","Cierre mín. "+price(lo),"Cierre máx. "+price(hi));$("pmPoint").setAttribute("r",0);$("pmGuide").removeAttribute("d")};
   pair("pmDates",date(0),date(n-1));
   const inspect=i=>{
     inspectedTime=bars[i].time;
-    pair("pmRead",formatMadridDateTime(bars[i].time*1000),price(values[i]));
+    headline(values[i],true);
+    pair("pmRead",formatMadridDateTime(bars[i].time*1000),windowsPM[simple]);
     $("pmGuide").setAttribute("d","M"+x(i)+" 0V"+h);
     for(const [key,v] of Object.entries({cx:x(i),cy:y(i),r:5}))$("pmPoint").setAttribute(key,v);
   };
@@ -1579,7 +1585,7 @@ function showFeed(data, s, view, secondary) {
     view.marketPrice = marker;
     view.draw();
   }
-  box.innerHTML =
+  if(secondary || !simple || inspectedTime===null) box.innerHTML =
     "<b>" +
     marketFmt(s, price) +
     "</b> <small>" +
