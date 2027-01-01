@@ -1,4 +1,4 @@
-import { initial, persist, request as api, user } from "./session.js?v=web18";
+import { initial, persist, request as api, user } from "./session.js?v=web182";
 import { Chart, indicatorSpecs, formatMadridClock, formatMadridDateTime } from "./chart.js?v=zoom14";
 const $ = (id) => document.getElementById(id);
 const paths = {
@@ -254,7 +254,11 @@ let comparison = null,
 
 const windowsPM={day:"Día",week:"Semana",month:"Mes",year:"Año"};
 let simple=Object.hasOwn(windowsPM,state.startRange)?state.startRange:null;
-let lastRange=simple||"day";
+let lastRange=simple||"day", inspectedTime=null, lastPaint=null;
+const quickView=document.createElement("button");
+quickView.id="quickView";
+quickView.onclick=()=>switchSimple(simple?null:lastRange);
+$("mode").after(quickView);
 const simpleBox=document.createElement("div");
 simpleBox.id="pmSimple";
 simpleBox.innerHTML='<div id="pmRead"></div><div id="pmLine"></div><div id="pmDates"></div><div id="pmRanges"></div>';
@@ -276,14 +280,31 @@ body.simpleView #mode{color:var(--accent);font-size:13px;width:auto;gap:6px;min-
 #pmRanges button.active{background:var(--active);color:var(--accent)}
 @media(max-height:460px){#pmRanges{margin-top:2px;padding:0}#pmRanges button{min-height:32px}#pmRead{display:none}}
 `;
+simpleStyle.textContent+=`
+#quickView{display:none}
+@media(min-width:1350px){#quickView{display:flex;color:var(--accent);background:var(--active);font-size:13px;padding:8px 12px}}
+body.simpleView #quickView{display:flex;font-size:13px;color:var(--accent)}
+#pmLine:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#pmRead span{font-weight:600;color:var(--text);background:var(--hover);padding:5px 9px;border-radius:7px}
+#pmRanges button{font-weight:600;transition:background .15s ease}
+#pmRanges button.active{box-shadow:inset 0 0 0 1px var(--accent)}
+#pmDates{padding-top:6px}
+@media(max-width:800px){body.simpleView #quickView{display:none} #pmRead span{padding:3px 4px;font-size:11px}}
+`;
 document.head.append(simpleStyle);
+$("pmLine").tabIndex=0;
+$("pmLine").setAttribute("aria-label","Histórico de precios. Usa las flechas para consultar cada cierre y Escape para salir.");
+$("pmRanges").setAttribute("role","group");
+$("pmRanges").setAttribute("aria-label","Periodo del gráfico");
 function switchSimple(k){
   simple=k;
   if(k)lastRange=k;
-  configure();load();
+  configure();load();manageStream();
 }
 function simpleUI(){
   document.body.classList.toggle("simpleView",!!simple);
+  quickView.textContent=simple?"Avanzado":"Línea simple";
+  $("mode").setAttribute("aria-label","Tipo de gráfico");
   if(!simple)return;
   $("mode").innerHTML=icon("line")+"Línea simple ⌄";
   $("pmRanges").replaceChildren();
@@ -307,25 +328,37 @@ function simpleDraw(live){
   if(!simple||!bars.length)return;
   const host=$("pmLine"),w=host.clientWidth,h=host.clientHeight;
   if(w<30||h<24)return;
+  if(lastPaint && lastPaint.rows===bars && lastPaint.live===live && lastPaint.w===w && lastPaint.h===h)return;
+  lastPaint={rows:bars,live,w,h};
   const values=bars.map(b=>b.close);
   if(Number.isFinite(live))values[values.length-1]=live;
   const lo=Math.min(...values),hi=Math.max(...values),n=values.length;
   const x=i=>n===1?w/2:8+i*(w-16)/(n-1),y=i=>hi===lo?h/2:10+(hi-values[i])*(h-20)/(hi-lo);
   const c=values[n-1]>=values[0]?"var(--up)":"var(--down)";
   const path=values.map((v,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(i).toFixed(2)).join("");
-  host.innerHTML='<svg aria-label="Precios de cierre" role="img"><defs><linearGradient id="pmFade" x2="0" y2="1"><stop stop-color="'+c+'" stop-opacity=".24"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L'+x(n-1)+' '+h+' L'+x(0)+' '+h+'Z" fill="url(#pmFade)"/><path d="'+path+'" stroke="'+c+'" stroke-width="2.2" fill="none" stroke-linejoin="round"/><circle cx="'+x(n-1)+'" cy="'+y(n-1)+'" r="4" fill="'+c+'"/><path id="pmGuide" stroke="var(--muted)" stroke-dasharray="3 4"/><circle id="pmPoint" fill="'+c+'" stroke="var(--panel)" stroke-width="2" r="0"/></svg>';
+  const baseline='<path d="M8 '+y(0)+'H'+(w-8)+'" stroke="var(--muted)" stroke-opacity=".5" stroke-dasharray="4 5"/>';
+  host.innerHTML='<svg aria-label="Precios de cierre" role="img"><defs><linearGradient id="pmFade" x2="0" y2="1"><stop stop-color="'+c+'" stop-opacity=".24"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></linearGradient></defs>'+baseline+'<path d="'+path+' L'+x(n-1)+' '+h+' L'+x(0)+' '+h+'Z" fill="url(#pmFade)"/><path d="'+path+'" stroke="'+c+'" stroke-width="2.2" fill="none" stroke-linejoin="round"/><circle cx="'+x(n-1)+'" cy="'+y(n-1)+'" r="4" fill="'+c+'"/><path id="pmGuide" stroke="var(--muted)" stroke-dasharray="3 4"/><circle id="pmPoint" fill="'+c+'" stroke="var(--panel)" stroke-width="2" r="0"/></svg>';
   const date=i=>new Date(bars[i].time*1000).toLocaleString("es-ES",{timeZone:"Europe/Madrid",day:"numeric",month:"short",...(simple==="year"?{year:"numeric"}:simple==="day"?{hour:"2-digit",minute:"2-digit"}:{})});
   const price=v=>marketFmt(state.symbol,v);
   const pair=(id,a,b)=>{$(id).replaceChildren(...[a,b].map(t=>{const el=document.createElement("span");el.textContent=t;return el}))};
-  const reset=()=>{pair("pmRead","Mín. "+price(lo),"Máx. "+price(hi));$("pmPoint").setAttribute("r",0);$("pmGuide").removeAttribute("d")};
-  reset();pair("pmDates",date(0),date(n-1));
-  host.onpointerdown=host.onpointermove=e=>{
-    const i=Math.max(0,Math.min(n-1,Math.round((e.clientX-host.getBoundingClientRect().left-8)*(n-1)/(w-16))));
+  const reset=()=>{inspectedTime=null;pair("pmRead","Cierre mín. "+price(lo),"Cierre máx. "+price(hi));$("pmPoint").setAttribute("r",0);$("pmGuide").removeAttribute("d")};
+  pair("pmDates",date(0),date(n-1));
+  const inspect=i=>{
+    inspectedTime=bars[i].time;
     pair("pmRead",formatMadridDateTime(bars[i].time*1000),price(values[i]));
     $("pmGuide").setAttribute("d","M"+x(i)+" 0V"+h);
     for(const [key,v] of Object.entries({cx:x(i),cy:y(i),r:5}))$("pmPoint").setAttribute(key,v);
   };
-  host.onpointerleave=host.onpointercancel=host.onpointerup=reset;
+  const previous=bars.findIndex(b=>b.time===inspectedTime);
+  if(previous>=0)inspect(previous);else reset();
+  host.onpointerdown=host.onpointermove=e=>inspect(Math.max(0,Math.min(n-1,Math.round((e.clientX-host.getBoundingClientRect().left-8)*(n-1)/(w-16)))));
+  host.onpointerleave=host.onpointercancel=host.onblur=reset;
+  host.onkeydown=e=>{
+    if(e.key==="Escape")return reset();
+    const current=bars.findIndex(b=>b.time===inspectedTime);
+    const i={ArrowLeft:current<0?n-1:current-1,ArrowRight:current+1,Home:0,End:n-1}[e.key];
+    if(Number.isInteger(i)){e.preventDefault();inspect(Math.max(0,Math.min(n-1,i)))}
+  };
 }
 new ResizeObserver(()=>simpleDraw(chart.marketPrice)).observe($("pmLine"));
 
@@ -848,6 +881,8 @@ async function load(refresh = false) {
     $("asset").innerHTML =
       badge(s) + esc(name(s)) + " <small>" + esc(s) + "</small>";
     $("source").textContent = demo ? "DEMO" : "";
+    inspectedTime=null;lastPaint=null;
+    $("pmLine").onpointerdown=$("pmLine").onpointermove=$("pmLine").onkeydown=$("pmLine").onpointerleave=$("pmLine").onblur=$("pmLine").onpointercancel=null;
     for(const id of ["pmLine","pmRead","pmDates"])$(id).replaceChildren();
     bars = [];
     chart.setData([], key);
@@ -858,11 +893,22 @@ async function load(refresh = false) {
     $("status").className = "warn";
   }
   try {
-    let data = demo
-      ? { bars: simulate(s, v), source: "DEMO · Simulación", currency: "SIM" }
-      : await api("chart?symbol=" + encodeURIComponent(s) + "&interval=" + v);
+    const fetchBars=interval=>api("chart?symbol="+encodeURIComponent(s)+"&interval="+interval);
+    let data;
+    if(demo)data={bars:simulate(s,v),source:"DEMO · Simulación",currency:"SIM"};
+    else {
+      try {
+        data=await fetchBars(v);
+        if(!data.bars?.length)throw new Error("No hay datos");
+      } catch(error) {
+        if(id!==serial||simple!=="day"||[401,403,429].includes(error.status))throw error;
+        data=await fetchBars("1h");
+        data={...data,source:data.source+" · 1 h",fallback:true};
+      }
+    }
     if (id !== serial) return;
     if(simple)data={...data,bars:trimPeriod(data.bars,simple)};
+    if(!data.bars.length)throw new Error("No hay cierres para este periodo.");
     bars = data.bars;
     let b = bars.at(-1),
       base = simple?bars[0].close:bars.at(-2)?.close || b.open;
@@ -883,7 +929,7 @@ async function load(refresh = false) {
       "</small>" +
       pct((b.close / base - 1) * 100) +
       (simple?" <small>"+windowsPM[simple]+"</small>":" <small>vs. vela ant.</small>");
-    if(simple)simpleDraw();
+    if(simple)simpleDraw(null);
     chart.setData(bars, key);
     $("status").className = demo || data.stale ? "warn" : "";
     $("status").textContent = demo
@@ -962,9 +1008,9 @@ function setOther(s) {
   renderOther();
 }
 async function renderOther(refresh = false) {
-  showSentiment("otherSentiment",state.compare);
+  showSentiment("otherSentiment",simple?null:state.compare);
   const id = ++otherSerial,
-    s = state.compare,
+    s = simple?null:state.compare,
     v = state.interval;
   $("second").hidden = !s;
   $("multi").classList.toggle("active", !!s);
@@ -1071,7 +1117,7 @@ function settings() {
   const row = (t, fn) => button("content", t, fn).classList.add("option");
   row("Gráfico al iniciar · "+(windowsPM[state.startRange]?"Línea simple · "+windowsPM[state.startRange]:"Avanzado"),()=>{
     options("Gráfico al iniciar",{advanced:"Avanzado",...Object.fromEntries(Object.entries(windowsPM).map(([k,v])=>[k,"Línea simple · "+v]))},[state.startRange||"advanced"],k=>{
-      state.startRange=k;switchSimple(k==="advanced"?null:k);toast("Vista inicial guardada");
+      state.startRange=k;switchSimple(k==="advanced"?null:k);toast("Vista inicial seleccionada");
     });
   });
   row("Proveedores de precios", providers);
@@ -1578,7 +1624,7 @@ function manageStream() {
     ...new Set(
       [
         state.symbol,
-        state.compare,
+        simple?null:state.compare,
         ...book.positions.map((p) => p.symbol),
         ...state.watch,
       ].filter(Boolean),
