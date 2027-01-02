@@ -161,7 +161,7 @@ async function start() {
   });
   document.addEventListener("visibilitychange", sync);
   setInterval(sync, 20000);
-  await import("./app.js?v=pm190");
+  await import("./app.js?v=pm191");
 }
 start().catch((e) => {
   console.error(e);

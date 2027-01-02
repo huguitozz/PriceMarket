@@ -1,4 +1,4 @@
-import { initial, persist, request as api, user } from "./session.js?v=pm190";
+import { initial, persist, request as api, user } from "./session.js?v=pm191";
 import { Chart, indicatorSpecs, formatMadridClock, formatMadridDateTime } from "./chart.js?v=zoom14";
 const $ = (id) => document.getElementById(id);
 const paths = {
@@ -57,7 +57,7 @@ const cats = {
 };
 const additions = {
   "Acciones": "AVGO Broadcom|TSM Taiwan Semiconductor|ORCL Oracle|PLTR Palantir|INTC Intel|MU Micron|ARM Arm Holdings|QCOM Qualcomm|CRM Salesforce|ADBE Adobe|JPM JPMorgan Chase|V Visa|MA Mastercard|BRK-B Berkshire Hathaway B|BAC Bank of America|GS Goldman Sachs|KO Coca-Cola|PEP PepsiCo|WMT Walmart|COST Costco|MCD McDonald's|DIS Disney|NKE Nike|XOM Exxon Mobil|CVX Chevron|LLY Eli Lilly|JNJ Johnson & Johnson|PFE Pfizer|COIN Coinbase|MSTR Strategy|BABA Alibaba|REP.MC Repsol|TEF.MC Telefónica|CABK.MC CaixaBank|SAB.MC Banco Sabadell|IAG.MC IAG|ACS.MC ACS|AENA.MC Aena|ELE.MC Endesa|FER.MC Ferrovial|AMS.MC Amadeus|MC.PA LVMH|AIR.PA Airbus|SIE.DE Siemens|ALV.DE Allianz|BMW.DE BMW",
-  "Cripto": "TRX-USD TRON|LINK-USD Chainlink|AVAX-USD Avalanche|LTC-USD Litecoin|BCH-USD Bitcoin Cash|DOT-USD Polkadot|XLM-USD Stellar|XMR-USD Monero|ZEC-USD Zcash|UNI-USD Uniswap|SUI-USD Sui|TON-USD Toncoin|USDT-USD Tether|USDC-USD USD Coin|XAUT-USD Tether Gold|PAXG-USD Pax Gold|BNBUSDT BNB USDT|XRPUSDT XRP USDT|DOGEUSDT Dogecoin USDT|ADAUSDT Cardano USDT|LINKUSDT Chainlink USDT|AVAXUSDT Avalanche USDT",
+  "Cripto": "TRX-USD TRON|LINK-USD Chainlink|AVAX-USD Avalanche|LTC-USD Litecoin|BCH-USD Bitcoin Cash|DOT-USD Polkadot|XLM-USD Stellar|XMR-USD Monero|ZEC-USD Zcash|UNI-USD Uniswap|SUI-USD Sui|ONDO-USD Ondo|TON-USD Toncoin|USDT-USD Tether|USDC-USD USD Coin|XAUT-USD Tether Gold|PAXG-USD Pax Gold|BNBUSDT BNB USDT|XRPUSDT XRP USDT|DOGEUSDT Dogecoin USDT|ADAUSDT Cardano USDT|LINKUSDT Chainlink USDT|AVAXUSDT Avalanche USDT",
   "Índices": "^NDX Nasdaq 100|^RUT Russell 2000|^STOXX50E Euro Stoxx 50|^STOXX STOXX Europe 600|^FTSE FTSE 100|^FCHI CAC 40|^HSI Hang Seng|000001.SS Shanghai Composite|DX-Y.NYB Índice dólar DXY|^TNX Rentabilidad Tesoro EEUU 10 años|^TYX Rentabilidad Tesoro EEUU 30 años|^AXJO S&P ASX 200",
   "ETF": "IVV iShares Core S&P 500|VTI Vanguard Total Stock Market|VT Vanguard Total World|IWM iShares Russell 2000|DIA SPDR Dow Jones|EEM iShares Emerging Markets|TLT Bonos Tesoro EEUU 20+ años|SLV iShares Silver|IBIT iShares Bitcoin Trust|ETHA iShares Ethereum Trust|CSPX.L iShares Core S&P 500 UCITS|SXR8.DE iShares Core S&P 500 EUR|EUNL.DE iShares Core MSCI World|IWDA.AS iShares Core MSCI World|VUSA.AS Vanguard S&P 500|VUAA.DE Vanguard S&P 500 Acc|EIMI.L iShares Core MSCI Emergentes",
   "Forex": "AUDUSD=X Dólar australiano / Dólar|NZDUSD=X Dólar neozelandés / Dólar|EURJPY=X Euro / Yen|EURCHF=X Euro / Franco suizo|GBPJPY=X Libra / Yen|EURCAD=X Euro / Dólar canadiense|EURMXN=X Euro / Peso mexicano|USDMXN=X Dólar / Peso mexicano|USDCNY=X Dólar / Yuan",
@@ -102,8 +102,11 @@ $("settings").textContent = user.slice(0, 2).toUpperCase();
 $("settings").title = user + " · Cuenta y ajustes";
 const name = (s) =>
   catalog.find((a) => a.symbol === s)?.name || state.names[s] || s;
+const providerSymbols = new Map([
+  ["SUI20947-USD","SUI-USD"], ["UNI7083-USD","UNI-USD"], ["TON11419-USD","TON-USD"]
+]);
 const short = (s) =>
-  s
+  (providerSymbols.get(s) || s)
     .replace(/-USD$|=X$|^\^/g, "")
     .replace("GC=F", "GOLD")
     .replace("GSPC", "SPX");
@@ -129,7 +132,11 @@ const logos = new Map(Object.entries({"VOO": "VOO", "GLD": "GLD", "VWCE.DE": "VW
 for (const [k,v] of Object.entries({"PAXG": "paxg", "USDC": "usdc", "USDT": "usdt", "BCH": "bch", "DOT": "dot", "AVAX": "avax", "XLM": "xlm", "XMR": "xmr", "TRX": "trx", "UNI": "uni", "ZEC": "zec", "LTC": "ltc", "LINK": "link", "VUAA.DE": "VUAA.DE", "EIMI.L": "EIMI.L", "VUSA.AS": "VUSA.AS", "IBIT": "IBIT", "SXR8.DE": "SXR8.DE", "VT": "VT", "IWDA.AS": "IWDA.AS", "CSPX.L": "CSPX.L", "TLT": "TLT", "IWM": "IWM", "ETHA": "ETHA", "EUNL.DE": "EUNL.DE", "DIA": "DIA", "EEM": "EEM", "SLV": "SLV", "BMW.DE": "BMW.DE", "ALV.DE": "ALV.DE", "MC.PA": "MC.PA", "ELE.MC": "ELE.MC", "VTI": "VTI", "IVV": "IVV", "ACS.MC": "ACS.MC", "AENA.MC": "AENA.MC", "SIE.DE": "SIE.DE", "AMS.MC": "AMS.MC", "FER.MC": "FER.MC", "AIR.PA": "AIR.PA", "MSTR": "MSTR", "CVX": "CVX", "REP.MC": "REP.MC", "IAG.MC": "IAG.MC", "PFE": "PFE", "BABA": "BABA", "COIN": "COIN", "SAB.MC": "SAB.MC", "LLY": "LLY", "CABK.MC": "CABK.MC", "TEF.MC": "TEF.MC", "JNJ": "JNJ", "PEP": "PEP", "XOM": "XOM", "NKE": "NKE", "MCD": "MCD", "BAC": "BAC", "MA": "MA", "GS": "GS", "COST": "COST", "BRK-B": "BRK-B", "KO": "KO", "DIS": "DIS", "WMT": "WMT", "ADBE": "ADBE", "MU": "MU", "PLTR": "PLTR", "JPM": "JPM", "QCOM": "QCOM", "V": "V", "ARM": "ARM", "ORCL": "ORCL", "CRM": "CRM", "AVGO": "AVGO", "INTC": "INTC", "TSM": "TSM"})) logos.set(k,v);
 const flags = {AUD:"au",NZD:"nz",MXN:"mx",CNY:"cn",EUR:"eu",USD:"us",GBP:"gb",JPY:"jp",CAD:"ca",CHF:"ch"};
 const regions = {"^AXJO":"au","^FCHI":"fr","^HSI":"hk","000001.SS":"cn","DX-Y.NYB":"us","ES=F":"us","NQ=F":"us","YM=F":"us","RTY=F":"us","ZN=F":"us","^NDX":"us","^RUT":"us","^STOXX50E":"eu","^STOXX":"eu","^FTSE":"gb","^TNX":"us","^TYX":"us","^IBEX":"es","^GSPC":"us","^DJI":"us","^IXIC":"us","^VIX":"us","^GDAXI":"de","^N225":"jp"};
-for (const [k,v] of Object.entries({XAUT:"xaut",SUI:"sui",TON:"ton","BTC=F":"btc"})) logos.set(k,v);
+for (const [k,v] of Object.entries({"BTC=F":"btc"})) logos.set(k,v);
+// Provider IDs are asset-specific. Never strip arbitrary digits from tickers.
+const cryptoLogos = new Map(Object.entries({
+  SUI:"sui", TON:"ton", XAUT:"xaut", SUI20947:"sui", TON11419:"ton", UNI7083:"uni", ONDO:"ondo", APT:"apt", NEAR:"near", AAVE:"aave", ARB:"arb", OP:"op", FIL:"fil", ICP:"icp", SHIB:"shib", PEPE:"pepe", INJ:"inj"
+}));
 const metals = {"GC=F":"#ffc447","SI=F":"#c4d2e6","HG=F":"#eb9057","PL=F":"#b9e8ea","PA=F":"#ababbf"};
 const commodities = {"CL=F":"🛢️","BZ=F":"🛢️","NG=F":"🔥","ZC=F":"🌽","ZW=F":"🌾","ZS=F":"🫘","KC=F":"☕","CC=F":"🍫","SB=F":"🍬"};
 function badge(s) {
@@ -140,7 +147,8 @@ function badge(s) {
   if (/^[A-Z]{6}=X$/.test(s) && flags[s.slice(0,3)] && flags[s.slice(3,6)])
     return '<span class="coin pair">'+flag(flags[s.slice(0,3)])+flag(flags[s.slice(3,6)])+'</span>';
 
-  const logo = logos.get(s.replace(/-USD$|USDT$/, ""));
+  const base = s.match(/^([A-Z0-9]+)(?:-(?:USD|EUR|GBP|BTC|ETH|USDT|CAD|JPY|AUD|CHF)|USDT)$/)?.[1];
+  const logo = (base && cryptoLogos.get(base)) || logos.get(s.replace(/-USD$|USDT$/, ""));
   if (logo) return '<img alt="" class="coin logo" data-brand="' + logo + '" src="/logos/' + logo + '.svg?v=zoom14">';
 
   let [color, t] = coins[short(s)] || ["#5166a4", short(s).slice(0, 2)];
@@ -850,7 +858,8 @@ function search(add = false) {
         fail = false;
       if (!demo)
         try {
-          results = (await api("search?q=" + encodeURIComponent(q))).results;
+          results = (await api("search?q=" + encodeURIComponent(q))).results
+            .map(r => providerSymbols.has(r.symbol) ? {...r, symbol:providerSymbols.get(r.symbol)} : r);
         } catch {
           fail = true;
         }

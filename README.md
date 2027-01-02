@@ -1,4 +1,4 @@
-# PriceMarket Web 1.9
+# PriceMarket Web 1.9.1
 
 Interfaz para instalaciones existentes de PriceMarket. La vista de línea permite comparar dos activos, analizar un tramo y preparar una alerta desde el gráfico.
 
@@ -25,6 +25,12 @@ En **Tipo de gráfico → Línea simple**, elige Día, Semana, Mes o Año. En **
 
 ## Integración y pruebas
 
-Despliega juntos los cuatro archivos de `public/` en la instalación existente. Conserva el resto de los recursos, incluidos `chart.js`, `valuation.mjs`, los logos, el favicon y el servicio `/api/`. Este repositorio contiene la actualización de la interfaz y requiere el servidor de PriceMarket.
+Despliega los archivos de `public/` junto con sus subdirectorios en la instalación existente. Conserva el resto de los recursos, incluidos `chart.js`, `valuation.mjs`, los logos, el favicon y el servicio `/api/`. Este repositorio contiene la actualización de la interfaz y requiere el servidor de PriceMarket.
 
 Para comprobar los cálculos, las mediciones y la precisión del formulario con Node.js, ejecuta `node --test tests/series.test.cjs` en la raíz del repositorio. Las pruebas utilizan datos sintéticos.
+
+## Cotizaciones de cripto
+
+Para PriceMarket 2.1, aplica `deploy/crypto_aliases.py` con `apply(bundle)` tras combinar los archivos del servidor y la web, antes de escribirlos. Conserva los símbolos guardados y traduce SUI, UNI y TON al consultar gráficos, alertas y precios en directo. No apliques el cambio a las acciones que comparten ticker.
+
+Ejecuta `node tests/catalog.test.cjs` desde la raíz para comprobar las asignaciones de iconos. Los nuevos SVG proceden de [Switcheo/token-icons](https://github.com/Switcheo/token-icons/tree/master/tokens). Las marcas pertenecen a sus titulares.
